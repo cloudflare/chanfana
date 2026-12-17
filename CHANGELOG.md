@@ -1,5 +1,19 @@
 # chanfana
 
+## 3.7.1
+
+### Patch Changes
+
+- [#412](https://github.com/cloudflare/chanfana/pull/412) [`01d2fdf`](https://github.com/cloudflare/chanfana/commit/01d2fdf75b9b8cd7accc6dfa40e8c6b6cefdbe7f) Thanks [@G4brym](https://github.com/G4brym)! - Update dependencies to their latest versions: `@asteasolutions/zod-to-openapi` to `^9.3.0`, `js-yaml` to `^5.6.0` and `openapi3-ts` to `^4.6.3`.
+
+- [#404](https://github.com/cloudflare/chanfana/pull/404) [`0a12be0`](https://github.com/cloudflare/chanfana/commit/0a12be04d82c5aaef42eedf860401bab0ba1ae2e) Thanks [@kwy404](https://github.com/kwy404)! - Drop Hono regex constraints from path parameters in the OpenAPI schema, so a route like `/posts/:id{[0-9]+}` is documented as `/posts/{id}` instead of `/posts/{id}{[0-9]+}`. Generated operationIds for these routes no longer include the regex either.
+  
+  This is a visible change in generated schemas for routes with a regex constraint: their path keys and generated operationIds change (for example `get_posts_id[0-9]+` becomes `get_posts_id`). Explicit `operationId` values are kept. Two routes that differ only in the regex, like `/posts/:id{[0-9]+}` and `/posts/:id{[a-z]+}`, now map to the same OpenAPI path and method, so only the one registered last is documented.
+
+- [#408](https://github.com/cloudflare/chanfana/pull/408) [`5670524`](https://github.com/cloudflare/chanfana/commit/5670524f30c1ff8e328f2dfbb40386d4a13691ef) Thanks [@JuneauBeanLogan](https://github.com/JuneauBeanLogan)! - Remove unused `yargs-parser` production dependency.
+
+- [#409](https://github.com/cloudflare/chanfana/pull/409) [`7e9099a`](https://github.com/cloudflare/chanfana/commit/7e9099acec03450f40f0e2259804c2b6f7f7f28e) Thanks [@JuneauBeanLogan](https://github.com/JuneauBeanLogan)! - Improve Zod v4 tree-shaking by switching runtime `src/` imports to `import * as z from "zod"` and passing `{ ZodType: z.ZodType }` to `extendZodWithOpenApi()`.
+
 ## 3.7.0
 
 ### Minor Changes
