@@ -14,7 +14,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply tasks-db --remote"
   },
   "dependencies": {
-    "chanfana": "^3.7.0",
+    "chanfana": "^3.7.1",
     "hono": "^5.0.3",
     "zod": "^4.6.7"
   },
