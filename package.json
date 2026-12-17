@@ -97,7 +97,6 @@
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "js-yaml": "^5.5.0",
     "openapi3-ts": "^4.6.2",
-    "yargs-parser": "^22.0.0",
     "zod": "^4.6.7"
   }
 }
