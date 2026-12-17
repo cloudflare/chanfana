@@ -624,6 +624,50 @@ router.get(
 
 This endpoint will still be accessible, but will not be shown in the schema.
 
+## Development-Only Routes
+
+To expose some endpoints only in development, register them conditionally. When the condition is false the route is
+never registered: it is unavailable (requests get a 404) and absent from the OpenAPI schema. This is different from
+[hiding a route from the schema](#hiding-routes-in-openapi-schema), where the route still works.
+
+`GetDebug` and `PostFile` below are your own `OpenAPIRoute` endpoint classes:
+
+```ts
+import { env } from 'cloudflare:workers'
+import { fromHono } from 'chanfana'
+import { Hono } from 'hono'
+import { GetDebug } from './endpoints/getDebug'
+import { PostFile } from './endpoints/postFile'
+
+const app = new Hono()
+const openapi = fromHono(app)
+
+if (env.ENVIRONMENT === 'development') {
+  openapi.get('/dev/debug', GetDebug)
+}
+
+openapi.post('/file', PostFile)
+
+export default app
+```
+
+Importing `env` from `cloudflare:workers` makes environment variables available at module scope. Set the variable only
+for development in your Wrangler configuration, for example with a dedicated environment:
+
+```jsonc
+// wrangler.jsonc
+{
+  "env": {
+    "development": {
+      "vars": { "ENVIRONMENT": "development" }
+    }
+  }
+}
+```
+
+Then run `npx wrangler dev --env development`. Deployments without that environment don't set `ENVIRONMENT`, so the
+debug route is not registered.
+
 ## Reusable Schemas
 
 Before continuing, please learn more about [Reusing Descriptions by OpenAPI](https://learn.openapis.org/specification/components.html).
