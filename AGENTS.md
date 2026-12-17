@@ -44,9 +44,9 @@ skills/            # AI coding skills (write-endpoints)
 
 **TypeScript** (`tsconfig.json`): `strict: true`, `verbatimModuleSyntax: true` (requires `import type` for type-only imports), target ES2022, bundler module resolution.
 
-**Imports**: oxfmt sorts imports (`sortImports`). External packages first (alphabetical), then relative imports. No blank lines between groups. Use `import type` for type-only:
+**Imports**: oxfmt sorts imports (`sortImports`). External packages first (alphabetical), then relative imports. No blank lines between groups. Use `import * as z from "zod"` in runtime `src/` files so bundlers such as `esbuild` can statically tree-shake Zod v4, and `import type` for type-only:
 ```typescript
-import { z } from "zod";
+import * as z from "zod";
 import type { AnyZodObject, RouteParameter } from "./types";
 // or mixed:
 import { MetaGenerator, type MetaInput, type O } from "./types";

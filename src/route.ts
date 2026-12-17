@@ -1,11 +1,14 @@
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
-import { z } from "zod";
+import * as z from "zod";
 import { InputValidationException, MultiException, ResponseValidationException } from "./exceptions";
 import { coerceInputs } from "./parameters";
 import type { AnyZodObject, OpenAPIRouteSchema, RouteOptions, ValidatedData } from "./types";
 import { formatChanfanaError, jsonResp } from "./utils";
 
-extendZodWithOpenApi(z);
+// Pass only `{ ZodType }` instead of the full `z` namespace object so bundlers (esbuild/Wrangler,
+// Rollup/Rolldown, Webpack) can tree-shake unused Zod schemas, JSON Schema helpers, and locales.
+// `@asteasolutions/zod-to-openapi` only accesses `zod.ZodType.prototype.openapi`.
+extendZodWithOpenApi({ ZodType: z.ZodType } as Parameters<typeof extendZodWithOpenApi>[0]);
 
 /** Raw request data collected before Zod validation, see {@link OpenAPIRoute.getUnvalidatedData}. */
 export type UnvalidatedData = {

@@ -1,8 +1,9 @@
+import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { Hono } from "hono";
 import { AutoRouter } from "itty-router";
 import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import * as z from "zod";
 import { fromHono, fromIttyRouter, OpenAPIRoute } from "../../src";
 import { buildRequest } from "../utils";
 
@@ -133,6 +134,34 @@ class RegexPathParamEndpoint extends OpenAPIRoute {
   async handle() {
     const data = await this.getValidatedData<typeof this.schema>();
     return { id: data.params.id };
+  }
+}
+
+class ExtendedOpenApiMetadataEndpoint extends OpenAPIRoute {
+  schema = {
+    request: {
+      query: z.object({
+        filter: z.string().openapi({ example: "active" }).optional().nullable().default("active"),
+      }),
+    },
+    responses: {
+      "200": {
+        description: "Extended schema response",
+        content: {
+          "application/json": {
+            schema: z
+              .object({ id: z.string().openapi({ example: "1" }) })
+              .openapi("BaseItem")
+              .extend({ label: z.string().openapi({ example: "demo" }) })
+              .openapi("ExtendedItem"),
+          },
+        },
+      },
+    },
+  };
+
+  async handle() {
+    return { id: "1", label: "demo" };
   }
 }
 
@@ -290,5 +319,60 @@ describe("openapi schema generation", () => {
 
     const missingField = await post({ kind: "cat" });
     expect(missingField.status).toBe(400);
+  });
+
+  it("auto-extends ZodType.prototype.openapi for namespace imports, .extend(), and modifier chains", async () => {
+    const router = fromHono(new Hono());
+    router.get("/extended-item", ExtendedOpenApiMetadataEndpoint);
+
+    const resp: any = await (await router.fetch(new Request("http://localhost/openapi.json"))).json();
+    const queryParam = resp.paths["/extended-item"].get.parameters[0];
+
+    expect(queryParam).toMatchObject({
+      name: "filter",
+      in: "query",
+      schema: {
+        example: "active",
+        default: "active",
+      },
+    });
+    expect(resp.components.schemas.BaseItem).toEqual({
+      type: "object",
+      properties: {
+        id: { type: "string", example: "1" },
+      },
+      required: ["id"],
+    });
+    expect(resp.components.schemas.ExtendedItem).toEqual({
+      allOf: [
+        { $ref: "#/components/schemas/BaseItem" },
+        {
+          type: "object",
+          properties: {
+            label: { type: "string", example: "demo" },
+          },
+          required: ["label"],
+        },
+      ],
+    });
+  });
+
+  it("extendZodWithOpenApi only reads ZodType from the zod argument", () => {
+    const accessed = new Set<PropertyKey>();
+    class FakeZodType {}
+    const proxy = new Proxy(
+      { ZodType: FakeZodType },
+      {
+        get(target, prop, receiver) {
+          accessed.add(prop);
+          return Reflect.get(target, prop, receiver);
+        },
+      },
+    );
+
+    extendZodWithOpenApi(proxy as Parameters<typeof extendZodWithOpenApi>[0]);
+
+    expect([...accessed]).toEqual(["ZodType"]);
+    expect(typeof (FakeZodType.prototype as Record<string, unknown>).openapi).toBe("function");
   });
 });

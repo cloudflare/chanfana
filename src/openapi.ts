@@ -1,6 +1,6 @@
 import { OpenApiGeneratorV3, OpenApiGeneratorV31 } from "@asteasolutions/zod-to-openapi";
 import { dump } from "js-yaml";
-import { z } from "zod";
+import * as z from "zod";
 import { isOpenAPIRouteClass, type OpenAPIRoute, type PrevalidatedData } from "./route";
 import type { OpenAPIRouteSchema, RouteOptions, RouterOptions } from "./types";
 import { getReDocUI, getSwaggerUI } from "./ui";

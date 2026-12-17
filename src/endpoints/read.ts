@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 import { contentJson } from "../contentTypes";
 import { InputValidationException, NotFoundException } from "../exceptions";
 import { OpenAPIRoute } from "../route";
