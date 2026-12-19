@@ -84,6 +84,22 @@ function coerceValue(value: unknown, innerType: unknown): unknown {
   return value;
 }
 
+/**
+ * Whether a value of this schema can never contain a comma. Items of such a type are split out of a
+ * comma-joined value; a string item can hold a comma, so a string array is never split.
+ *
+ * @param schema - The array element schema
+ * @returns True when a comma cannot be part of a valid item
+ */
+function cannotContainComma(schema: unknown): boolean {
+  return (
+    unwrapAndCheck(schema, z.ZodNumber) ||
+    unwrapAndCheck(schema, z.ZodBoolean) ||
+    unwrapAndCheck(schema, z.ZodBigInt) ||
+    unwrapAndCheck(schema, z.ZodDate)
+  );
+}
+
 function getEntries(data: object): Iterable<[string, unknown]> {
   if ("entries" in data && typeof data.entries === "function") {
     return data.entries() as Iterable<[string, unknown]>;
@@ -98,6 +114,7 @@ function getEntries(data: object): Iterable<[string, unknown]> {
  * Transformations:
  * - Empty strings → null
  * - Duplicate keys → arrays (items are coerced with the array element type)
+ * - Comma-joined values → arrays, for element types that cannot contain a comma
  * - String "true"/"false" → boolean (for ZodBoolean)
  * - Numeric strings → numbers (for ZodNumber)
  * - Numeric strings → BigInt (for ZodBigInt)
@@ -130,17 +147,27 @@ export function coerceInputs(
     }
     const arrayType = innerType ? unwrapArray(innerType) : undefined;
 
-    // Query, path and headers can be empty strings, that should equal to null as nothing was provided
-    // Array items are coerced one by one with the element type, e.g. ?ids=1&ids=2 for z.number().array()
-    const value = rawValue === "" ? null : arrayType ? coerceValue(rawValue, arrayType.element) : rawValue;
+    // A repeated header reaches the handler joined with ", " (the Fetch API joins them), and a list
+    // header may be written that way by hand, so a comma-joined value is split into items when the
+    // element type cannot hold a comma itself. A string array keeps the joined value as one item.
+    const parts =
+      arrayType && cannotContainComma(arrayType.element) && typeof rawValue === "string" && rawValue.includes(",")
+        ? rawValue.split(",").map((part) => part.trim())
+        : [rawValue];
 
-    const existing = params[key];
-    if (existing === undefined) {
-      params[key] = value;
-    } else if (Array.isArray(existing)) {
-      existing.push(value);
-    } else {
-      params[key] = [existing, value];
+    for (const part of parts) {
+      // Query, path and headers can be empty strings, that should equal to null as nothing was provided
+      // Array items are coerced one by one with the element type, e.g. ?ids=1&ids=2 for z.number().array()
+      const value = part === "" ? null : arrayType ? coerceValue(part, arrayType.element) : part;
+
+      const existing = params[key];
+      if (existing === undefined) {
+        params[key] = value;
+      } else if (Array.isArray(existing)) {
+        existing.push(value);
+      } else {
+        params[key] = [existing, value];
+      }
     }
 
     const current = params[key];

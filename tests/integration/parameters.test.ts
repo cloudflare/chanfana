@@ -892,3 +892,92 @@ describe("bodyParametersValidation", () => {
     });
   });
 });
+
+class CommaJoinedHeaderArrayParametersEndpoint extends OpenAPIRoute {
+  schema = {
+    request: {
+      headers: z.object({
+        "x-ids": z.array(z.number()),
+        "x-flags": z.array(z.boolean()),
+        "x-tags": z.array(z.string()),
+      }),
+    },
+  };
+
+  async handle() {
+    return this.getValidatedData<typeof this.schema>();
+  }
+}
+
+const commaJoinedHeaderRouter = fromIttyRouter(AutoRouter());
+commaJoinedHeaderRouter.get("/comma-joined-header-array-parameters", CommaJoinedHeaderArrayParametersEndpoint);
+
+describe("comma-joined array parameters", () => {
+  it("splits a comma-joined header for element types that cannot hold a comma", async () => {
+    const response = await commaJoinedHeaderRouter.fetch(
+      new Request("https://example.com/comma-joined-header-array-parameters", {
+        headers: { "x-ids": "1, 2", "x-flags": "true,false", "x-tags": "a, b" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      headers: { "x-ids": [1, 2], "x-flags": [true, false], "x-tags": ["a, b"] },
+    });
+  });
+
+  it("splits the value a runtime joins from repeated headers", async () => {
+    const headers = new Headers();
+    headers.append("x-ids", "1");
+    headers.append("x-ids", "2");
+    headers.append("x-flags", "false");
+    headers.append("x-flags", "true");
+    headers.append("x-tags", "a");
+    headers.append("x-tags", "b");
+
+    const response = await commaJoinedHeaderRouter.fetch(
+      new Request("https://example.com/comma-joined-header-array-parameters", { headers }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      headers: { "x-ids": [1, 2], "x-flags": [false, true], "x-tags": ["a, b"] },
+    });
+  });
+
+  it("keeps a string header that contains a comma as one item", async () => {
+    const response = await commaJoinedHeaderRouter.fetch(
+      new Request("https://example.com/comma-joined-header-array-parameters", {
+        headers: { "x-ids": "1", "x-flags": "true", "x-tags": "Doe, John" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      headers: { "x-ids": [1], "x-flags": [true], "x-tags": ["Doe, John"] },
+    });
+  });
+
+  it("rejects an empty item in a comma-joined header", async () => {
+    const response = await commaJoinedHeaderRouter.fetch(
+      new Request("https://example.com/comma-joined-header-array-parameters", {
+        headers: { "x-ids": "1,,2", "x-flags": "true", "x-tags": "a" },
+      }),
+    );
+    const resp = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(resp.errors[0].path).toEqual(["headers", "x-ids", "1"]);
+  });
+
+  it("splits a comma-joined query parameter of a type that cannot hold a comma", async () => {
+    const response = await arrayParametersRouter.fetch(
+      new Request("https://example.com/array-parameters?ids=1,2&flags=true,false&tags=a,b"),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      query: { ids: [1, 2], flags: [true, false], tags: ["a,b"] },
+    });
+  });
+});
