@@ -5,6 +5,7 @@ import {
   buildOrderByClause,
   buildWhereClause,
   getD1Binding,
+  toD1Value,
   validateColumnName,
   validateOrderByColumn,
   validateOrderDirection,
@@ -82,7 +83,7 @@ export class D1ListEndpoint<HandleArgs extends Array<object> = Array<object>> ex
         // Validate filter column
         const validatedColumn = validateColumnName(f.field, validColumns);
         conditions.push(`${validatedColumn} = ?${conditionsParams.length + 1}`);
-        conditionsParams.push(f.value);
+        conditionsParams.push(toD1Value(f.value));
       } else {
         throw new ApiException(`Operator "${f.operator}" is not implemented`);
       }

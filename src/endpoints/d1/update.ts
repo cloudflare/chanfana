@@ -6,6 +6,7 @@ import {
   buildWhereClause,
   getD1Binding,
   handleDbError,
+  toD1Value,
   validateColumnName,
   validateTableName,
 } from "./base";
@@ -98,7 +99,7 @@ export class D1UpdateEndpoint<HandleArgs extends Array<object> = Array<object>> 
 
     // Validate and build SET clause
     const updateColumns = Object.keys(validUpdateData);
-    const updateValues = Object.values(validUpdateData);
+    const updateValues = Object.values(validUpdateData).map((value) => toD1Value(value));
 
     // If no fields to update, return the existing object unchanged
     if (updateColumns.length === 0) {

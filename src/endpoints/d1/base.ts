@@ -124,6 +124,17 @@ export function validateOrderByColumn(
 }
 
 /**
+ * Converts a validated value into something D1 can bind. SQLite has no date type and D1 rejects
+ * objects, so a `Date` is bound as its ISO-8601 string, the text form a date column holds.
+ *
+ * @param value - The validated value about to be bound
+ * @returns The value to bind
+ */
+export function toD1Value(value: unknown): string | number | boolean | null {
+  return value instanceof Date ? value.toISOString() : (value as string | number | boolean | null);
+}
+
+/**
  * Builds safe SQL filter conditions from an array of filter conditions.
  * Validates all column names against the provided schema columns.
  *
@@ -142,7 +153,7 @@ export function buildSafeFilters(filters: FilterCondition[], validColumns: strin
 
     if (f.operator === "EQ") {
       conditions.push(`${validatedColumn} = ?${startParamIndex + conditionsParams.length}`);
-      conditionsParams.push(f.value);
+      conditionsParams.push(toD1Value(f.value));
     } else {
       throw new ApiException(`Operator "${f.operator}" is not implemented`);
     }
