@@ -86,17 +86,16 @@ function coerceValue(value: unknown, innerType: unknown): unknown {
 
 /**
  * Whether a value of this schema can never contain a comma. Items of such a type are split out of a
- * comma-joined value; a string item can hold a comma, so a string array is never split.
+ * comma-joined value; a string item can hold a comma, so a string array is never split. A date is not
+ * split either: a valid HTTP-date reads `Wed, 21 Oct 2015 07:28:00 GMT`, so splitting would cut one
+ * date into fragments. A comma-joined list of dates stays a single value and fails to coerce.
  *
  * @param schema - The array element schema
  * @returns True when a comma cannot be part of a valid item
  */
 function cannotContainComma(schema: unknown): boolean {
   return (
-    unwrapAndCheck(schema, z.ZodNumber) ||
-    unwrapAndCheck(schema, z.ZodBoolean) ||
-    unwrapAndCheck(schema, z.ZodBigInt) ||
-    unwrapAndCheck(schema, z.ZodDate)
+    unwrapAndCheck(schema, z.ZodNumber) || unwrapAndCheck(schema, z.ZodBoolean) || unwrapAndCheck(schema, z.ZodBigInt)
   );
 }
 
@@ -157,7 +156,10 @@ export function coerceInputs(
     // a single value that fails to coerce.
     const parts =
       options?.splitJoinedValues &&
-      arrayType && cannotContainComma(arrayType.element) && typeof rawValue === "string" && rawValue.includes(",")
+      arrayType &&
+      cannotContainComma(arrayType.element) &&
+      typeof rawValue === "string" &&
+      rawValue.includes(",")
         ? rawValue.split(",").map((part) => part.trim())
         : [rawValue];
 

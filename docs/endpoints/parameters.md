@@ -173,7 +173,7 @@ const categoriesSchema = z.array(z.string()).openapi({
 });
 ```
 
-Array values arrive from the request the same way for query, path and header parameters: repeat the key (`?ids=1&ids=2`). A runtime that joins repeated headers into one value (the Fetch API joins them with `", "`) leaves a header with a single value, so for element types that cannot contain a comma (`number`, `boolean`, `bigint`, `date`) a comma-joined header is split on commas and each item is coerced: `x-ids: 1, 2` reads as `[1, 2]`. `z.array(z.string())` is never split, because a string item may hold a comma: `x-tags: a, b` stays the single item `"a, b"`. Query and path parameters are not split; a comma there is ordinary data.
+Array values arrive from the request the same way for query, path and header parameters: repeat the key (`?ids=1&ids=2`). A runtime that joins repeated headers into one value (the Fetch API joins them with `", "`) leaves a header with a single value, so for element types that cannot contain a comma (`number`, `boolean`, `bigint`) a comma-joined header is split on commas and each item is coerced: `x-ids: 1, 2` reads as `[1, 2]`. `z.array(z.string())` and `z.array(z.date())` are never split, because a string item and a date may hold a comma: `x-tags: a, b` stays the single item `"a, b"`, and `x-dates: Wed, 21 Oct 2015 07:28:00 GMT` stays one date. Query and path parameters are not split; a comma there is ordinary data.
 
 ## Objects
 

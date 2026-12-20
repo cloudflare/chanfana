@@ -900,6 +900,7 @@ class CommaJoinedHeaderArrayParametersEndpoint extends OpenAPIRoute {
         "x-ids": z.array(z.number()),
         "x-flags": z.array(z.boolean()),
         "x-tags": z.array(z.string()),
+        "x-dates": z.array(z.date()).optional(),
       }),
     },
   };
@@ -958,10 +959,31 @@ describe("comma-joined array parameters", () => {
     });
   });
 
-  it("does not split a comma-joined query parameter", async () => {
-    const response = await arrayParametersRouter.fetch(
-      new Request("https://example.com/array-parameters?ids=1,2"),
+  it("keeps a single HTTP-date header as one item", async () => {
+    const response = await commaJoinedHeaderRouter.fetch(
+      new Request("https://example.com/comma-joined-header-array-parameters", {
+        headers: {
+          "x-ids": "1",
+          "x-flags": "true",
+          "x-tags": "a",
+          "x-dates": "Wed, 21 Oct 2015 07:28:00 GMT",
+        },
+      }),
     );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      headers: {
+        "x-ids": [1],
+        "x-flags": [true],
+        "x-tags": ["a"],
+        "x-dates": ["2015-10-21T07:28:00.000Z"],
+      },
+    });
+  });
+
+  it("does not split a comma-joined query parameter", async () => {
+    const response = await arrayParametersRouter.fetch(new Request("https://example.com/array-parameters?ids=1,2"));
 
     expect(response.status).toBe(400);
   });
