@@ -1,7 +1,7 @@
 import type { InputValidationException } from "../../exceptions";
 import { CreateEndpoint } from "../create";
 import type { Logger, O } from "../types";
-import { getD1Binding, handleDbError, validateColumnName, validateTableName } from "./base";
+import { getD1Binding, handleDbError, toD1Value, validateColumnName, validateTableName } from "./base";
 
 /**
  * D1-specific CreateEndpoint implementation.
@@ -44,7 +44,7 @@ export class D1CreateEndpoint<HandleArgs extends Array<object> = Array<object>> 
 
     // Validate all column names from the data
     const columns = Object.keys(data).map((col) => validateColumnName(col, validColumns));
-    const values = Object.values(data);
+    const values = Object.values(data).map((value) => toD1Value(value));
 
     // Build parameterized query
     const columnList = columns.join(", ");
