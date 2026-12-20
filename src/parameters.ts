@@ -84,6 +84,21 @@ function coerceValue(value: unknown, innerType: unknown): unknown {
   return value;
 }
 
+/**
+ * Whether a value of this schema can never contain a comma. Items of such a type are split out of a
+ * comma-joined value; a string item can hold a comma, so a string array is never split. A date is not
+ * split either: a valid HTTP-date reads `Wed, 21 Oct 2015 07:28:00 GMT`, so splitting would cut one
+ * date into fragments. A comma-joined list of dates stays a single value and fails to coerce.
+ *
+ * @param schema - The array element schema
+ * @returns True when a comma cannot be part of a valid item
+ */
+function cannotContainComma(schema: unknown): boolean {
+  return (
+    unwrapAndCheck(schema, z.ZodNumber) || unwrapAndCheck(schema, z.ZodBoolean) || unwrapAndCheck(schema, z.ZodBigInt)
+  );
+}
+
 function getEntries(data: object): Iterable<[string, unknown]> {
   if ("entries" in data && typeof data.entries === "function") {
     return data.entries() as Iterable<[string, unknown]>;
@@ -98,6 +113,7 @@ function getEntries(data: object): Iterable<[string, unknown]> {
  * Transformations:
  * - Empty strings → null
  * - Duplicate keys → arrays (items are coerced with the array element type)
+ * - Comma-joined header values → arrays, for element types that cannot contain a comma
  * - String "true"/"false" → boolean (for ZodBoolean)
  * - Numeric strings → numbers (for ZodNumber)
  * - Numeric strings → BigInt (for ZodBigInt)
@@ -105,11 +121,14 @@ function getEntries(data: object): Iterable<[string, unknown]> {
  *
  * @param data - The input data (URLSearchParams or plain object)
  * @param schema - Optional Zod schema to guide coercion
+ * @param options - `splitJoinedValues` splits a comma-joined value into items; headers set it, because a
+ *   runtime joins repeated headers into one value and the request cannot express them any other way
  * @returns Coerced data object or null if empty
  */
 export function coerceInputs(
   data: URLSearchParams | object,
   schema?: RouteParameter,
+  options?: { splitJoinedValues?: boolean },
   // oxlint-disable-next-line typescript/no-explicit-any -- public back-compat, callers read coerced values without narrowing
 ): Record<string, any> | null {
   // For older node versions, searchParams is just an object without the size property
@@ -130,17 +149,33 @@ export function coerceInputs(
     }
     const arrayType = innerType ? unwrapArray(innerType) : undefined;
 
-    // Query, path and headers can be empty strings, that should equal to null as nothing was provided
-    // Array items are coerced one by one with the element type, e.g. ?ids=1&ids=2 for z.number().array()
-    const value = rawValue === "" ? null : arrayType ? coerceValue(rawValue, arrayType.element) : rawValue;
+    // A repeated header reaches the handler joined with ", " (the Fetch API joins them), and a list
+    // header may be written that way by hand, so a comma-joined header value is split into items when
+    // the element type cannot hold a comma itself. A string array keeps the joined value as one item.
+    // Only headers opt in: in a query string a comma is ordinary data, and `?ids=1,2` has always been
+    // a single value that fails to coerce.
+    const parts =
+      options?.splitJoinedValues &&
+      arrayType &&
+      cannotContainComma(arrayType.element) &&
+      typeof rawValue === "string" &&
+      rawValue.includes(",")
+        ? rawValue.split(",").map((part) => part.trim())
+        : [rawValue];
 
-    const existing = params[key];
-    if (existing === undefined) {
-      params[key] = value;
-    } else if (Array.isArray(existing)) {
-      existing.push(value);
-    } else {
-      params[key] = [existing, value];
+    for (const part of parts) {
+      // Query, path and headers can be empty strings, that should equal to null as nothing was provided
+      // Array items are coerced one by one with the element type, e.g. ?ids=1&ids=2 for z.number().array()
+      const value = part === "" ? null : arrayType ? coerceValue(part, arrayType.element) : part;
+
+      const existing = params[key];
+      if (existing === undefined) {
+        params[key] = value;
+      } else if (Array.isArray(existing)) {
+        existing.push(value);
+      } else {
+        params[key] = [existing, value];
+      }
     }
 
     const current = params[key];
