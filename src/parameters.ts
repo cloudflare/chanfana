@@ -114,7 +114,7 @@ function getEntries(data: object): Iterable<[string, unknown]> {
  * Transformations:
  * - Empty strings → null
  * - Duplicate keys → arrays (items are coerced with the array element type)
- * - Comma-joined values → arrays, for element types that cannot contain a comma
+ * - Comma-joined header values → arrays, for element types that cannot contain a comma
  * - String "true"/"false" → boolean (for ZodBoolean)
  * - Numeric strings → numbers (for ZodNumber)
  * - Numeric strings → BigInt (for ZodBigInt)
@@ -122,11 +122,14 @@ function getEntries(data: object): Iterable<[string, unknown]> {
  *
  * @param data - The input data (URLSearchParams or plain object)
  * @param schema - Optional Zod schema to guide coercion
+ * @param options - `splitJoinedValues` splits a comma-joined value into items; headers set it, because a
+ *   runtime joins repeated headers into one value and the request cannot express them any other way
  * @returns Coerced data object or null if empty
  */
 export function coerceInputs(
   data: URLSearchParams | object,
   schema?: RouteParameter,
+  options?: { splitJoinedValues?: boolean },
   // oxlint-disable-next-line typescript/no-explicit-any -- public back-compat, callers read coerced values without narrowing
 ): Record<string, any> | null {
   // For older node versions, searchParams is just an object without the size property
@@ -148,9 +151,12 @@ export function coerceInputs(
     const arrayType = innerType ? unwrapArray(innerType) : undefined;
 
     // A repeated header reaches the handler joined with ", " (the Fetch API joins them), and a list
-    // header may be written that way by hand, so a comma-joined value is split into items when the
-    // element type cannot hold a comma itself. A string array keeps the joined value as one item.
+    // header may be written that way by hand, so a comma-joined header value is split into items when
+    // the element type cannot hold a comma itself. A string array keeps the joined value as one item.
+    // Only headers opt in: in a query string a comma is ordinary data, and `?ids=1,2` has always been
+    // a single value that fails to coerce.
     const parts =
+      options?.splitJoinedValues &&
       arrayType && cannotContainComma(arrayType.element) && typeof rawValue === "string" && rawValue.includes(",")
         ? rawValue.split(",").map((part) => part.trim())
         : [rawValue];

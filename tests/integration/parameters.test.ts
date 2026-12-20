@@ -958,6 +958,14 @@ describe("comma-joined array parameters", () => {
     });
   });
 
+  it("does not split a comma-joined query parameter", async () => {
+    const response = await arrayParametersRouter.fetch(
+      new Request("https://example.com/array-parameters?ids=1,2"),
+    );
+
+    expect(response.status).toBe(400);
+  });
+
   it("rejects an empty item in a comma-joined header", async () => {
     const response = await commaJoinedHeaderRouter.fetch(
       new Request("https://example.com/comma-joined-header-array-parameters", {
@@ -968,16 +976,5 @@ describe("comma-joined array parameters", () => {
 
     expect(response.status).toBe(400);
     expect(resp.errors[0].path).toEqual(["headers", "x-ids", "1"]);
-  });
-
-  it("splits a comma-joined query parameter of a type that cannot hold a comma", async () => {
-    const response = await arrayParametersRouter.fetch(
-      new Request("https://example.com/array-parameters?ids=1,2&flags=true,false&tags=a,b"),
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      query: { ids: [1, 2], flags: [true, false], tags: ["a,b"] },
-    });
   });
 });

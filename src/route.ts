@@ -118,7 +118,8 @@ export class OpenAPIRoute<HandleArgs extends Array<object> = any> {
           tmpHeaders[header] = value;
         }
       }
-      unvalidatedData.headers = coerceInputs(tmpHeaders, schema.request.headers as AnyZodObject) ?? {};
+      unvalidatedData.headers =
+        coerceInputs(tmpHeaders, schema.request.headers as AnyZodObject, { splitJoinedValues: true }) ?? {};
     }
 
     // Only parse body for non-GET/HEAD requests with JSON content
