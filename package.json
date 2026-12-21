@@ -84,14 +84,14 @@
     "itty-router": "5.0.24",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.1.2000",
     "pkg-pr-new": "^0.0.95",
     "tsup": "9.0.0",
     "typescript": "6.0.3",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2",
     "vitest-openapi": "^1.0.3",
-    "wrangler": "4.175.0"
+    "wrangler": "4.176.0"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.3.0",
