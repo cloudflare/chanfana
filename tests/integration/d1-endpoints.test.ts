@@ -831,6 +831,68 @@ describe("D1 ListEndpoint defaultOrderByDirection", () => {
   });
 });
 
+describe("D1 ListEndpoint filter on a field with a default", () => {
+  class StatusUserListEndpoint extends D1ListEndpoint {
+    _meta = {
+      model: {
+        tableName: "status_users",
+        schema: z.object({
+          id: z.number().int(),
+          name: z.string(),
+          status: z.string().default("active").describe("Account status"),
+          role: z.string().default("member").nullable(),
+        }),
+        primaryKeys: ["id"],
+      },
+    };
+    dbName = "DB";
+    filterFields = ["status", "role"];
+    defaultOrderBy = "id";
+  }
+
+  const router = fromIttyRouter(AutoRouter());
+  router.get("/status-users", StatusUserListEndpoint);
+
+  beforeEach(async () => {
+    await env.DB.prepare("DROP TABLE IF EXISTS status_users").run();
+    await env.DB.prepare(
+      "CREATE TABLE status_users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL, role TEXT)",
+    ).run();
+    await env.DB.prepare(
+      "INSERT INTO status_users VALUES (1, 'Alice', 'active', 'member'), (2, 'Bob', 'archived', 'admin')",
+    ).run();
+  });
+
+  async function listNames(query: string) {
+    const response = await router.fetch(new Request(`https://example.com/status-users${query}`), env);
+    const data = (await response.json()) as any;
+
+    expect(response.status).toBe(200);
+    expect(data.result_info.total_count).toBe(data.result.length);
+    return data.result.map((user: any) => user.name);
+  }
+
+  it("should not filter by the default when the parameter is omitted", async () => {
+    expect(await listNames("")).toEqual(["Alice", "Bob"]);
+  });
+
+  it("should still filter when the parameter is sent", async () => {
+    expect(await listNames("?status=archived")).toEqual(["Bob"]);
+    expect(await listNames("?status=active")).toEqual(["Alice"]);
+    expect(await listNames("?role=admin")).toEqual(["Bob"]);
+  });
+
+  it("should document the filter without a default and keep its description", async () => {
+    const response = await router.fetch(new Request("https://example.com/openapi.json"), env);
+    const schema = (await response.json()) as any;
+    const status = schema.paths["/status-users"].get.parameters.find((p: any) => p.name === "status");
+
+    expect(status.required).toBe(false);
+    expect(status.schema.default).toBeUndefined();
+    expect(status.description).toBe("Account status");
+  });
+});
+
 describe("D1 UpdateEndpoint with extra DB columns", () => {
   // Schema only defines a subset of columns in the DB
   const PartialUserSchema = z.object({
