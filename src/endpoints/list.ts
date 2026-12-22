@@ -1,3 +1,4 @@
+import { getOpenApiMetadata } from "@asteasolutions/zod-to-openapi";
 import * as z from "zod";
 import { contentJson } from "../contentTypes";
 import { InputValidationException } from "../exceptions";
@@ -12,7 +13,7 @@ import {
   metaSchemaProps,
   type O,
 } from "./types";
-import { keysMask } from "./utils";
+import { keysMask, withoutDefault } from "./utils";
 
 export class ListEndpoint<HandleArgs extends Array<object> = Array<object>> extends OpenAPIRoute<HandleArgs> {
   // @ts-expect-error
@@ -57,7 +58,11 @@ export class ListEndpoint<HandleArgs extends Array<object> = Array<object>> exte
 
     const parsedQueryParameters: Record<string, z.ZodType> = {};
     for (const [key, value] of Object.entries(filterShape)) {
-      parsedQueryParameters[key] = (value as z.ZodType).optional();
+      // In Zod 4, `.optional()` still applies the field's own default when the parameter is omitted, which would
+      // filter the list by a value that was never requested
+      parsedQueryParameters[key] = withoutDefault(value)
+        .optional()
+        .openapi(getOpenApiMetadata(value as z.ZodType) as object);
     }
 
     if (this.searchFields) {
