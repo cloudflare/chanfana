@@ -1,5 +1,5 @@
 import type { InputValidationException } from "../../exceptions";
-import type { Filters, Logger, O, UpdateFilters } from "../types";
+import type { Filters, Logger, O, UpdatedData, UpdateFilters } from "../types";
 import { UpdateEndpoint } from "../update";
 import {
   buildPrimaryKeyFilters,
@@ -21,6 +21,8 @@ export class D1UpdateEndpoint<HandleArgs extends Array<object> = Array<object>> 
   logger?: Logger;
   /** Custom error messages for UNIQUE constraint violations. Keys are constraint names (e.g., "users.email") */
   constraintsMessages: Record<string, InputValidationException> = {};
+  /** Values that getUpdatedData() only copied from the stored row, because the request does not set these fields */
+  private copiedValues: Record<string, unknown> = {};
 
   /**
    * Gets the D1 database binding from the worker environment.
@@ -77,6 +79,35 @@ export class D1UpdateEndpoint<HandleArgs extends Array<object> = Array<object>> 
   }
 
   /**
+   * Merges the fields set by the request into the stored row, and remembers which values were only copied from it.
+   * @param oldObj - The existing record
+   * @returns The complete record, as before() receives it
+   */
+  override async getUpdatedData(oldObj: O<typeof this._meta>): Promise<UpdatedData> {
+    const { updatedData: requestData } = await super.getUpdatedData({});
+
+    this.copiedValues = Object.fromEntries(Object.entries(oldObj).filter(([key]) => !(key in requestData)));
+
+    return {
+      updatedData: { ...oldObj, ...requestData },
+    };
+  }
+
+  /**
+   * Checks whether a value is still the copy made by getUpdatedData(). Writing it back would undo a change that
+   * another request made to this field since the row was read. Objects may have been modified in place by before(),
+   * so they never count as unchanged.
+   */
+  private isUnchangedCopy(field: string, value: unknown, oldObj: Record<string, unknown>): boolean {
+    return (
+      field in this.copiedValues &&
+      Object(value) !== value &&
+      value === this.copiedValues[field] &&
+      value === oldObj[field]
+    );
+  }
+
+  /**
    * Updates a record in the database.
    * @param _oldObj - The existing record (for reference)
    * @param filters - Filter conditions and data to update
@@ -92,26 +123,29 @@ export class D1UpdateEndpoint<HandleArgs extends Array<object> = Array<object>> 
     // Filter updatedData to only include columns defined in the schema.
     // SELECT * may return DB columns not present in the Zod schema (e.g., internal columns),
     // and attempting to SET those would fail validateColumnName().
-    const validUpdateData = Object.fromEntries(
-      Object.entries(filters.updatedData).filter(([key]) => validColumns.includes(key)),
-    );
-
-    // Validate and build SET clause
-    const updateColumns = Object.keys(validUpdateData);
-    const updateValues = Object.values(validUpdateData);
+    const validUpdateData = Object.entries(filters.updatedData).filter(([key]) => validColumns.includes(key));
+    // Leave out the fields that nobody changed, so that they keep the value they have in the database now
+    const changedData = validUpdateData.filter(([key, value]) => !this.isUnchangedCopy(key, value, _oldObj));
+    // Only this write follows getUpdatedData(): a later call to update() must write everything it is given
+    this.copiedValues = {};
 
     // If no fields to update, return the existing object unchanged
-    if (updateColumns.length === 0) {
+    const [firstField] = validUpdateData;
+    if (!firstField) {
       return _oldObj as O<typeof this._meta>;
     }
 
-    // Build SET clause with proper parameter indices (starting after condition params)
-    const setClause = updateColumns
-      .map((col, i) => {
-        const validatedCol = validateColumnName(col, validColumns);
-        return `${validatedCol} = ?${safeFilters.conditionsParams.length + i + 1}`;
-      })
-      .join(", ");
+    // Validate and build SET clause, with proper parameter indices (starting after condition params)
+    const assignments = changedData.map(
+      ([col], i) => `${validateColumnName(col, validColumns)} = ?${safeFilters.conditionsParams.length + i + 1}`,
+    );
+    if (assignments.length === 0) {
+      // Nothing changed: still run the statement, for its triggers and for the current row that it returns
+      const column = validateColumnName(firstField[0], validColumns);
+      assignments.push(`${column} = ${column}`);
+    }
+    const setClause = assignments.join(", ");
+    const updateValues = changedData.map(([, value]) => value);
 
     const sql = `UPDATE ${tableName} SET ${setClause} ${whereClause} RETURNING *`;
 
