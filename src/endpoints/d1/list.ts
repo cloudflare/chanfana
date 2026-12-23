@@ -81,8 +81,13 @@ export class D1ListEndpoint<HandleArgs extends Array<object> = Array<object>> ex
       } else if (f.operator === "EQ") {
         // Validate filter column
         const validatedColumn = validateColumnName(f.field, validColumns);
-        conditions.push(`${validatedColumn} = ?${conditionsParams.length + 1}`);
-        conditionsParams.push(f.value);
+        if (f.value === null) {
+          // An empty query parameter is parsed as null, and in SQL `column = NULL` never matches a row
+          conditions.push(`${validatedColumn} IS NULL`);
+        } else {
+          conditions.push(`${validatedColumn} = ?${conditionsParams.length + 1}`);
+          conditionsParams.push(f.value);
+        }
       } else {
         throw new ApiException(`Operator "${f.operator}" is not implemented`);
       }
