@@ -59,6 +59,31 @@ export type HttpMethod = "get" | "head" | "post" | "put" | "delete" | "patch";
 const PATH_PARAM_PATTERN = /:(\w+)(?:\{(?:[^{}]|\{[^{}]*\})*\})?/g;
 
 /**
+ * Replaces every BigInt nested in plain objects and arrays with its decimal string.
+ * The input is never mutated: only the parts that contain a BigInt are copied, everything else is returned as is.
+ */
+function stringifyBigInts(value: unknown): unknown {
+  if (typeof value === "bigint") {
+    return value.toString();
+  }
+
+  if (Array.isArray(value)) {
+    const items = value.map(stringifyBigInts);
+    return items.some((item, index) => !Object.is(item, value[index])) ? items : value;
+  }
+
+  // Leave class instances (like a Date used as a default) to the serializers
+  if (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype) {
+    const entries = Object.entries(value).map(([key, item]) => ({ key, item, converted: stringifyBigInts(item) }));
+    return entries.some(({ item, converted }) => !Object.is(item, converted))
+      ? Object.fromEntries(entries.map(({ key, converted }) => [key, converted]))
+      : value;
+  }
+
+  return value;
+}
+
+/**
  * Handles the generation of OpenAPI schema and serves the documentation UI.
  *
  * Paths defined with `x-ignore: true` in their `OpenAPIRouteSchema`
@@ -209,7 +234,7 @@ export class OpenAPIHandler {
     const GeneratorClass = this.options?.openapiVersion === "3" ? OpenApiGeneratorV3 : OpenApiGeneratorV31;
     const generator = new GeneratorClass(this.registry.definitions);
 
-    return generator.generateDocument({
+    const document = generator.generateDocument({
       openapi: this.options?.openapiVersion === "3" ? "3.0.3" : "3.1.0",
       info: {
         version: this.options?.schema?.info?.version || "1.0.0",
@@ -218,6 +243,10 @@ export class OpenAPIHandler {
       },
       ...this.options?.schema,
     });
+
+    // Neither JSON nor YAML can represent a BigInt, so values like the default of `z.bigint().default(5n)` are
+    // documented as decimal strings, matching the `string` type that `z.bigint()` is documented with
+    return stringifyBigInts(document) as typeof document;
   }
 
   /**
