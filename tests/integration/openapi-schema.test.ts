@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { AutoRouter } from "itty-router";
+import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { fromHono, fromIttyRouter, OpenAPIRoute } from "../../src";
@@ -65,6 +66,45 @@ class GetUserWithQueryEndpoint extends OpenAPIRoute {
 
   async handle() {
     return { id: "1" };
+  }
+}
+
+const bigIntObjectDefault = { ids: [1n, 2n] };
+
+class BigIntEndpoint extends OpenAPIRoute {
+  schema = {
+    request: {
+      query: z.object({
+        cursor: z.bigint().default(5n),
+      }),
+      body: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              amount: z.bigint().default(12345678901234567890n),
+              filter: z.object({ ids: z.array(z.bigint()) }).default(bigIntObjectDefault),
+              since: z.date().default(new Date(0)),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      "200": {
+        description: "OK",
+        content: {
+          "application/json": {
+            schema: z.object({
+              next: z.bigint().openapi({ example: 7n, enum: [7n, 8n] }),
+            }),
+          },
+        },
+      },
+    },
+  };
+
+  async handle() {
+    return {};
   }
 }
 
@@ -167,6 +207,45 @@ describe("openapi schema", () => {
       schema: {
         type: "string",
       },
+    });
+  });
+
+  describe.each(["3", "3.1"] as const)("BigInt values with OpenAPI %s", (openapiVersion) => {
+    const router = fromIttyRouter(AutoRouter(), { openapiVersion });
+    router.post("/bigint", BigIntEndpoint);
+
+    const expectBigIntsAsStrings = (schema: any) => {
+      const operation = schema.paths["/bigint"].post;
+      expect(operation.parameters[0].schema).toMatchObject({ type: "string", default: "5" });
+
+      const body = operation.requestBody.content["application/json"].schema.properties;
+      expect(body.amount).toMatchObject({ type: "string", default: "12345678901234567890" });
+      expect(body.filter.default).toEqual({ ids: ["1", "2"] });
+
+      const response = operation.responses["200"].content["application/json"].schema.properties;
+      expect(response.next).toMatchObject({ type: "string", example: "7", enum: ["7", "8"] });
+    };
+
+    it("are documented as strings in openapi.json", async () => {
+      const response = await router.fetch(buildRequest({ method: "GET", path: "/openapi.json" }));
+
+      expect(response.status).toBe(200);
+      const schema = await response.json();
+      expectBigIntsAsStrings(schema);
+      const body = schema.paths["/bigint"].post.requestBody.content["application/json"].schema.properties;
+      expect(body.since.default).toBe("1970-01-01T00:00:00.000Z");
+    });
+
+    it("are documented as strings in openapi.yaml", async () => {
+      const response = await router.fetch(buildRequest({ method: "GET", path: "/openapi.yaml" }));
+
+      expect(response.status).toBe(200);
+      expectBigIntsAsStrings(load(await response.text()));
+    });
+
+    it("are converted without mutating the user's schema", () => {
+      expectBigIntsAsStrings(router.schema);
+      expect(bigIntObjectDefault).toEqual({ ids: [1n, 2n] });
     });
   });
 });
