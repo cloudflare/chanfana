@@ -226,12 +226,8 @@ export class OpenAPIHandler {
    * @returns Array containing the nested router's fetch handler
    */
   registerNestedRouter(params: { method: string; nestedRouter: NestedRouter; path?: string | undefined }) {
-    // Only overwrite the path if the nested router doesn't have a base already
-    const path = params.nestedRouter.options?.base
-      ? undefined
-      : params.path
-        ? this.normalizePath(params.path)
-        : undefined;
+    // The paths in the nested registry already include the nested router's own base, so only the mount path is added here
+    const path = params.path ? this.normalizePath(params.path) : undefined;
 
     const nestedIds = params.nestedRouter.generatedOperationIds;
     const nestedGeneratedIds: ReadonlySet<string> = nestedIds instanceof Set ? nestedIds : new Set();
