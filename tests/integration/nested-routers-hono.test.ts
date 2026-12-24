@@ -252,3 +252,77 @@ describe("nested router operationIds", () => {
     expect(childRouter.schema.paths["/list"].get.operationId).toEqual("get_list");
   });
 });
+
+describe("nested router with its own base", () => {
+  // Every documented path must be served by the router, and it must be the only documented one
+  async function expectDocumentedAndServed(app: { schema: any; fetch: any }, path: string) {
+    expect(Object.keys(app.schema.paths)).toEqual([path]);
+
+    const response = await app.fetch(new Request(`http://localhost${path}`));
+    expect(response.status).toEqual(200);
+    expect(await response.json()).toEqual({ ok: true });
+  }
+
+  const children = {
+    "basePath()": () => fromHono(new Hono().basePath("/users")),
+    "the base option": () => fromHono(new Hono(), { base: "/users" }),
+  };
+
+  for (const [name, createChild] of Object.entries(children)) {
+    it(`documents the served path when the child uses ${name}`, async () => {
+      const child = createChild();
+      child.get("/ping", ListEndpoint);
+
+      const app = fromHono(new Hono());
+      app.route("/v1", child);
+
+      await expectDocumentedAndServed(app, "/v1/users/ping");
+    });
+
+    it(`documents the served path when the parent has a base and the child uses ${name}`, async () => {
+      const child = createChild();
+      child.get("/ping", ListEndpoint);
+
+      const basePathApp = fromHono(new Hono().basePath("/api"));
+      basePathApp.route("/v1", child);
+      await expectDocumentedAndServed(basePathApp, "/api/v1/users/ping");
+
+      const baseOptionApp = fromHono(new Hono(), { base: "/api" });
+      baseOptionApp.route("/v1", child);
+      await expectDocumentedAndServed(baseOptionApp, "/api/v1/users/ping");
+    });
+
+    it(`documents the served path two levels deep when the child uses ${name}`, async () => {
+      const child = createChild();
+      child.get("/ping", ListEndpoint);
+
+      const middle = fromHono(new Hono().basePath("/v1"));
+      middle.route("/admin", child);
+
+      const app = fromHono(new Hono().basePath("/api"));
+      app.route("/internal", middle);
+
+      await expectDocumentedAndServed(app, "/api/internal/v1/admin/users/ping");
+    });
+  }
+
+  it("documents the served path when the child is mounted at the root", async () => {
+    const child = fromHono(new Hono().basePath("/users"));
+    child.get("/ping", ListEndpoint);
+
+    const app = fromHono(new Hono());
+    app.route("/", child);
+
+    await expectDocumentedAndServed(app, "/users/ping");
+  });
+
+  it("documents the root route of the child at its base", async () => {
+    const child = fromHono(new Hono().basePath("/users"));
+    child.get("/", ListEndpoint);
+
+    const app = fromHono(new Hono().basePath("/api"));
+    app.route("/v1", child);
+
+    await expectDocumentedAndServed(app, "/api/v1/users");
+  });
+});
