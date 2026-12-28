@@ -106,7 +106,7 @@ export class D1ListEndpoint<HandleArgs extends Array<object> = Array<object>> ex
     );
 
     const orderDirection = validateOrderDirection(
-      filters?.options?.[this.orderByDirectionFieldName] as string | undefined,
+      (filters?.options?.[this.orderByDirectionFieldName] as string | undefined) ?? this.defaultOrderByDirection,
     );
     const orderByClause = buildOrderByClause(orderColumn, orderDirection);
 

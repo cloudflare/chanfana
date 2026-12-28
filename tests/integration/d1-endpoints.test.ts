@@ -829,6 +829,30 @@ describe("D1 ListEndpoint defaultOrderByDirection", () => {
     expect(orderBy.schema.enum).toEqual(["id", "name"]);
     expect(orderBy.schema.default).toBe("id");
   });
+
+  it("should use defaultOrderByDirection when orderByFields is not set", async () => {
+    class FixedOrderEndpoint extends D1ListEndpoint {
+      _meta = {
+        model: {
+          tableName: "users",
+          schema: UserSchema,
+          primaryKeys: ["id"],
+        },
+      };
+      dbName = "DB";
+      defaultOrderBy = "age";
+      defaultOrderByDirection: OrderByDirection = "desc";
+    }
+
+    const fixedOrderRouter = fromIttyRouter(AutoRouter());
+    fixedOrderRouter.get("/users", FixedOrderEndpoint);
+
+    const response = await fixedOrderRouter.fetch(new Request("https://example.com/users"), env);
+    const data = (await response.json()) as any;
+
+    expect(response.status).toBe(200);
+    expect(data.result.map((user: any) => user.name)).toEqual(["Charlie", "Bob", "Alice"]);
+  });
 });
 
 describe("D1 UpdateEndpoint with extra DB columns", () => {
