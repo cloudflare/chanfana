@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 const READY_KEYWORD = "ready on";
@@ -8,6 +9,21 @@ const URL_REGEX = /ready on\s+(https?:\/\/[\w.-]+:\d+)/i;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+// Find the script of the wrangler installed in the project, if there is one
+function findWranglerScript(): string | undefined {
+  const projectRequire = createRequire(join(process.cwd(), "package.json"));
+  let packageJsonPath: string;
+  try {
+    packageJsonPath = projectRequire.resolve("wrangler/package.json");
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") {
+      return undefined;
+    }
+    throw err;
+  }
+  return join(dirname(packageJsonPath), projectRequire(packageJsonPath).bin.wrangler);
 }
 
 // Parse command-line arguments
@@ -56,11 +72,25 @@ for (let i = 0; i < args.length; i++) {
 const resolvedOutputFile: string = join(process.cwd(), outputFile);
 const outputDir: string = dirname(resolvedOutputFile);
 
-// Spawn the 'npx wrangler dev' command with custom arguments
-const childProcess = spawn("npx", wranglerArgs, {
+// Run the project's wrangler with Node.js, and use npx only when the project has none. npx starts wrangler through a
+// shell, so killing npx can leave wrangler running, and on Windows npx is usually a batch file that spawn cannot start.
+const wranglerScript = findWranglerScript();
+if (wranglerScript) {
+  wranglerArgs[0] = wranglerScript;
+}
+const childProcess = spawn(wranglerScript ? process.execPath : "npx", wranglerArgs, {
   cwd: process.cwd(),
   stdio: ["inherit", "pipe", "pipe"],
 });
+
+if (!wranglerScript) {
+  childProcess.on("error", (err) => {
+    console.error(
+      `Error: could not run wrangler with npx (${err.message}). Add wrangler to this project: npm install --save-dev wrangler`,
+    );
+    process.exit(1);
+  });
+}
 
 // Buffer stdout and stderr lines in memory
 const outputBuffer: string[] = [];
@@ -153,7 +183,7 @@ childProcess.stdout.on("data", async (data: Buffer) => {
 // Terminate after 60 seconds if not ready
 const timeoutId = setTimeout(() => {
   childProcess.kill("SIGTERM");
-  console.error(`Command "npx wrangler dev" was never ready, exiting...`);
+  console.error(`Command "wrangler dev" was never ready, exiting...`);
   console.error("Buffered output:", outputBuffer.join("\n"));
   process.exit(1);
 }, 60000);
