@@ -1,5 +1,5 @@
 import { isValidatorMarker, type NestedRouter, OpenAPIHandler, type OpenAPIRouterType } from "../openapi";
-import type { OpenAPIRouteClass } from "../route";
+import { isOpenAPIRouteClass, type OpenAPIRouteClass } from "../route";
 import type { RouterOptions } from "../types";
 
 // The underlying itty-router calls return values that are not tracked by these overloads,
@@ -74,6 +74,14 @@ export function fromIttyRouter<M>(router: M, options?: RouterOptions): M & IttyR
               method: prop,
               nestedRouter: firstHandler,
               path: undefined,
+            });
+          } else if (prop === "all" && handlers.some(isOpenAPIRouteClass)) {
+            // Not registered in the schema: OpenAPI has no operation that stands for every method
+            handlers = openapiRouter.registerRoute({
+              method: prop,
+              path: route,
+              handlers: handlers,
+              doRegister: false,
             });
           } else if (openapiRouter.allowedMethods.includes(prop)) {
             handlers = openapiRouter.registerRoute({
