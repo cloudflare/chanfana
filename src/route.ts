@@ -99,7 +99,8 @@ export class OpenAPIRoute<HandleArgs extends Array<object> = any> {
     const unvalidatedData: UnvalidatedData = {};
 
     if (schema.request?.params) {
-      unvalidatedData.params = coerceInputs(this.params.router.getUrlParams(this.args), schema.request?.params);
+      // Hono leaves out an optional path parameter (/posts/:id?) that is not in the URL, so there can be none at all
+      unvalidatedData.params = coerceInputs(this.params.router.getUrlParams(this.args), schema.request?.params) ?? {};
     }
 
     const { searchParams } = new URL(request.url);

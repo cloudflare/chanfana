@@ -1,7 +1,8 @@
+import { Hono } from "hono";
 import { AutoRouter } from "itty-router";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { fromIttyRouter, OpenAPIRoute } from "../../src";
+import { fromHono, fromIttyRouter, OpenAPIRoute } from "../../src";
 import { ToDoList, todoRouter } from "../router";
 import { buildRequest, findError } from "../utils";
 
@@ -88,6 +89,71 @@ describe("optional headers", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ headers: { "x-locale": "en" } });
+  });
+});
+
+class OptionalPathParameterEndpoint extends OpenAPIRoute {
+  schema = {
+    request: {
+      params: z.object({ page: z.number().int().optional() }),
+    },
+  };
+
+  async handle() {
+    return this.getValidatedData<typeof this.schema>();
+  }
+}
+
+class DefaultPathParameterEndpoint extends OpenAPIRoute {
+  schema = {
+    request: {
+      params: z.object({ page: z.number().int().default(1) }),
+    },
+  };
+
+  async handle() {
+    return this.getValidatedData<typeof this.schema>();
+  }
+}
+
+class RequiredPathParameterEndpoint extends OpenAPIRoute {
+  schema = {
+    request: {
+      params: z.object({ page: z.number().int() }),
+    },
+  };
+
+  async handle() {
+    return this.getValidatedData<typeof this.schema>();
+  }
+}
+
+describe.each([
+  ["hono", () => fromHono(new Hono())],
+  ["itty-router", () => fromIttyRouter(AutoRouter())],
+])("optional path parameters with %s", (_name, createRouter) => {
+  const router: any = createRouter();
+  router.get("/optional/:page?", OptionalPathParameterEndpoint);
+  router.get("/default/:page?", DefaultPathParameterEndpoint);
+  router.get("/required/:page?", RequiredPathParameterEndpoint);
+
+  it.each([
+    ["/optional", {}],
+    ["/optional/2", { page: 2 }],
+    ["/default", { page: 1 }],
+    ["/default/2", { page: 2 }],
+  ])("accepts %s", async (path, params) => {
+    const response = await router.fetch(new Request(`https://example.com${path}`));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ params });
+  });
+
+  it("reports the missing parameter when the schema requires it", async () => {
+    const response = await router.fetch(new Request("https://example.com/required"));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).errors[0].path).toEqual(["params", "page"]);
   });
 });
 
