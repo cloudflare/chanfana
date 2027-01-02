@@ -164,3 +164,43 @@ describe("innerRouter", () => {
     });
   });
 });
+
+describe("all() with an endpoint class", () => {
+  it("runs the endpoint for every method, without documenting it", async () => {
+    const router = fromIttyRouter(AutoRouter());
+    router.all("/todo/:id", ToDoGet);
+
+    for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      const response = await router.fetch(new Request("http://localhost:8080/todo/1", { method }));
+
+      expect(response.status).toEqual(200);
+      expect(await response.json()).toEqual({ todo: { lorem: "lorem", ipsum: "ipsum" } });
+    }
+
+    expect(router.schema.paths).toEqual({});
+  });
+
+  it("validates the request and runs the middleware placed before the endpoint", async () => {
+    class EchoParams extends OpenAPIRoute {
+      schema = { request: { params: z.object({ id: z.number() }) } };
+
+      async handle() {
+        return (await this.getValidatedData<typeof this.schema>()).params;
+      }
+    }
+
+    const seen: string[] = [];
+    const router = fromIttyRouter(AutoRouter());
+    (router as any).all("/echo/:id", (request: Request) => void seen.push(request.method), EchoParams);
+
+    const valid = await router.fetch(new Request("http://localhost:8080/echo/12", { method: "POST" }));
+    expect(valid.status).toEqual(200);
+    expect(await valid.json()).toEqual({ id: 12 });
+
+    const invalid = await router.fetch(new Request("http://localhost:8080/echo/abc"));
+    expect(invalid.status).toEqual(400);
+    expect(((await invalid.json()) as any).errors[0].path).toEqual(["params", "id"]);
+
+    expect(seen).toEqual(["POST", "GET"]);
+  });
+});
